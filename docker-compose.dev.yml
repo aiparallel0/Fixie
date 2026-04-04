@@ -1,0 +1,32 @@
+version: '3.9'
+
+services:
+  postgres:
+    ports:
+      - '5432:5432'
+
+  redis:
+    ports:
+      - '6379:6379'
+
+  api:
+    build:
+      context: ./apps/api
+      target: development
+    volumes:
+      - ./apps/api:/app
+      - /app/node_modules
+    environment:
+      NODE_ENV: development
+    command: npm run dev
+
+  web:
+    build:
+      context: ./apps/web
+      target: development
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+    environment:
+      VITE_API_BASE_URL: http://localhost:3001
+    command: npm run dev

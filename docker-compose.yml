@@ -1,0 +1,77 @@
+version: '3.9'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Fixie — Docker Compose
+#
+# Production database: Supabase (db.uutxviwyqnjuaosoqscl.supabase.co)
+# Production Redis:    Upstash   (stable-amoeba-78815.upstash.io)
+#
+# The local `postgres` and `redis` services below are for DEVELOPMENT only.
+# Set DATABASE_URL and REDIS_URL / UPSTASH_REDIS_REST_URL in your .env to
+# point to the hosted services in production.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  # ── Local dev database (skip in production — use Supabase DATABASE_URL) ──
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: fixie
+      POSTGRES_USER: fixie
+      POSTGRES_PASSWORD: fixie
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U fixie']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Local dev Redis (skip in production — use Upstash REDIS_URL) ──────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    ports:
+      - '3001:3001'
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      # Override these to use local dev services when running docker-compose locally:
+      # DATABASE_URL: postgresql://fixie:fixie@postgres:5432/fixie
+      # REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    ports:
+      - '3000:3000'
+    env_file:
+      - .env
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  redis_data:

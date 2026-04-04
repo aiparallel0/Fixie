@@ -22,6 +22,8 @@ export class RepairRequest {
   @Column({ nullable: true }) assignedFixerId: string;
   @ManyToOne(() => Fixer, { eager: false, nullable: true }) @JoinColumn({ name: 'assignedFixerId' }) assignedFixer: Fixer;
   @Column({ type: 'enum', enum: DeliveryType }) deliveryType: DeliveryType;
+  @Column({ type: 'decimal', precision: 9, scale: 6, nullable: true }) customerLat: number;
+  @Column({ type: 'decimal', precision: 9, scale: 6, nullable: true }) customerLng: number;
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true }) estimatedCost: number;
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true }) finalCost: number;
   @Column({ nullable: true }) scheduledAt: Date;

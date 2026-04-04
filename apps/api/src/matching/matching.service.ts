@@ -4,6 +4,7 @@ import { FixersService } from '../fixers/fixers.service';
 import { RepairRequestsService } from '../repair-requests/repair-requests.service';
 import { WeightedMatchingStrategy } from './strategies/weighted-matching.strategy';
 import { MatchResult } from './interfaces/matching-strategy.interface';
+import { RepairStatus } from '@fixie/shared';
 
 @Injectable()
 export class MatchingService {
@@ -23,14 +24,18 @@ export class MatchingService {
     return this.strategy.findBestMatches(request, shops, fixers);
   }
 
-  async autoAssign(requestId: string): Promise<void> {
+  async autoAssign(requestId: string, adminUserId: string): Promise<void> {
     const matches = await this.findMatches(requestId);
     if (!matches.length) return;
     const best = matches[0];
-    await this.repairRequestsService.update(requestId, {
-      assignedShopId: best.shopId,
-      assignedFixerId: best.fixerId,
-      status: 'MATCHED' as any,
-    }, '');
+    await this.repairRequestsService.update(
+      requestId,
+      {
+        assignedShopId: best.shopId,
+        assignedFixerId: best.fixerId,
+        status: RepairStatus.MATCHED,
+      },
+      adminUserId,
+    );
   }
 }

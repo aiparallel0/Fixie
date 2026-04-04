@@ -18,10 +18,13 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 export class WeightedMatchingStrategy implements IMatchingStrategy {
   findBestMatches(request: RepairRequest, shops: Shop[], fixers: Fixer[]): MatchResult[] {
     const deviceBrand = request.deviceModel?.brand?.toLowerCase() || '';
+    const customerLat = Number(request.customerLat) || 0;
+    const customerLng = Number(request.customerLng) || 0;
+
     const shopResults: MatchResult[] = shops
       .filter((s) => s.lat && s.lng && s.isApproved)
       .map((shop) => {
-        const distanceKm = haversineKm(0, 0, Number(shop.lat), Number(shop.lng));
+        const distanceKm = haversineKm(customerLat, customerLng, Number(shop.lat), Number(shop.lng));
         const distanceScore = Math.max(0, 1 - distanceKm / 100);
         const ratingScore = shop.rating / 5;
         const specialtyScore = shop.specialties.some(
@@ -34,7 +37,7 @@ export class WeightedMatchingStrategy implements IMatchingStrategy {
     const fixerResults: MatchResult[] = fixers
       .filter((f) => f.isApproved && f.isAvailable && f.lat && f.lng)
       .map((fixer) => {
-        const distanceKm = haversineKm(0, 0, Number(fixer.lat), Number(fixer.lng));
+        const distanceKm = haversineKm(customerLat, customerLng, Number(fixer.lat), Number(fixer.lng));
         const distanceScore = Math.max(0, 1 - distanceKm / 30);
         const ratingScore = fixer.rating / 5;
         const specialtyScore = fixer.skills.some(

@@ -60,11 +60,7 @@ export class SmsNotificationProvider implements INotificationProvider, OnModuleI
           title: payload.subject || 'Fixie',
           body: payload.body,
         },
-        data: payload.data
-          ? Object.fromEntries(
-              Object.entries(payload.data).map(([k, v]) => [k, String(v)]),
-            )
-          : undefined,
+        data: this.toStringRecord(payload.data),
       };
 
       const messageId = await admin.messaging().send(message);
@@ -73,5 +69,15 @@ export class SmsNotificationProvider implements INotificationProvider, OnModuleI
       this.logger.error(`Failed to send FCM push to ${payload.to}: ${err.message}`);
     }
   }
-}
 
+  // ─── Private helpers ───────────────────────────────────────────────────────
+
+  private toStringRecord(
+    data: Record<string, any> | undefined,
+  ): Record<string, string> | undefined {
+    if (!data) return undefined;
+    return Object.fromEntries(
+      Object.entries(data).map(([k, v]) => [k, String(v)]),
+    );
+  }
+}

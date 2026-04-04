@@ -48,6 +48,10 @@ export class PaymentsService {
       `PaymentIntent created — id=${intent.id} amount=${amount} currency=${currency}`,
     );
 
+    if (!intent.client_secret) {
+      throw new Error('Stripe returned a PaymentIntent without a client_secret');
+    }
+
     return {
       clientSecret: intent.client_secret,
       paymentIntentId: intent.id,

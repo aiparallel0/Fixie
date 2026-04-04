@@ -2,6 +2,8 @@
 
 Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptops) with verified repair shops and approved individual fixers.
 
+**Live URL:** `https://www.portearchive.com/fixie`
+
 ---
 
 ## Architecture
@@ -17,12 +19,12 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 │  Zustand         │  Passport        │                   │
 └──────────────────┴──────────────────┴───────────────────┘
          │                  │
-    Port 3000           Port 3001
+   /fixie (3000)         Port 3001
          │                  │
-┌────────▼──────────────────▼────────┐
-│         Docker Compose             │
-│  postgres:15  ·  redis:7           │
-└────────────────────────────────────┘
+┌────────▼──────────────────▼────────────────────────────┐
+│         Hosted Services (provisioned)                  │
+│  Supabase PostgreSQL  ·  Upstash Redis                 │
+└────────────────────────────────────────────────────────┘
 ```
 
 ## Modules (Backend)
@@ -39,7 +41,8 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 | **Reviews** | Ratings for shops and fixers, auto-aggregate to entity rating |
 | **Notifications** | Email (nodemailer) + SMS (Twilio stub) via provider pattern |
 | **Admin** | Approve/reject shops & fixers, platform stats |
-| **Delivery** | Internal + external (DHL stub) provider pattern |
+| **Delivery** | Internal + DHL external provider pattern |
+| **Payments** | Stripe webhook receiver (`payment_intent.succeeded`) |
 | **Common** | Response interceptor, HTTP exception filter, pagination |
 
 ## Goals
@@ -48,6 +51,7 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 - Core marketplace: browse shops, submit repairs, track progress
 - Admin dashboard for approvals
 - JWT authentication with refresh tokens
+- Stripe payment intent flow (webhook handler live)
 
 **Phase 2 — Mobile Apps**
 - React Native apps for iOS and Android
@@ -60,36 +64,47 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 
 These areas exist as stubs or are not yet production-ready:
 
-- **Payment processing** — Stripe integration scaffolded in env vars but not implemented
+- **Payment UI** — Stripe webhook handler is live (`payment_intent.succeeded`) but no frontend payment form or PaymentIntent creation endpoint yet
 - **Real-time updates** — No WebSocket/SSE; status changes require page refresh
-- **External delivery API** — DHL/FedEx provider is a stub returning dummy data
-- **Map/geolocation UI** — `ShopMap` component falls back gracefully; needs real Google Maps API key
+- **DHL integration** — DHL API key is configured; full shipment-creation flow is still a stub (tracking endpoint wired, order creation returns dummy data)
+- **Map/geolocation UI** — `ShopMap` component falls back gracefully; Google Maps API key needs referrer restrictions set in Google Cloud Console
 - **Push notifications** — Firebase provider not implemented; SMS is a Twilio stub
 - **Background jobs** — No Bull/BullMQ queue for async tasks (auto-matching, emails)
-- **Database migrations** — Using `synchronize: true` (dev only); production needs TypeORM migrations
+- **Database migrations** — Using `synchronize: true` (dev only); production needs TypeORM migrations run against Supabase
 - **Rate limiting** — No throttling or DDoS protection (needs `@nestjs/throttler`)
 - **End-to-end encryption** — Sensitive data (photos, descriptions) not encrypted at rest
 - **GDPR tooling** — No data export, deletion, or consent management
 - **File uploads** — Photo URLs are plain strings; no S3/Cloudinary integration
 - **Email templates** — Nodemailer sends plain text; no HTML templates
+- **Stripe secret key** — Must be set in `.env`; only the publishable key is safe to expose in the frontend
 
 ---
 
-## 🔑 Outside Necessities (APIs & Credentials Required)
+## 🔑 Provisioned Services & Outside Necessities
 
-| Service | Purpose | Env Var |
-|---------|---------|---------|
-| **Google Maps** | Shop map display, geolocation | `VITE_GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_API_KEY` |
-| **Stripe** | Payment processing | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
-| **Twilio** | SMS notifications | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` |
-| **SendGrid / SMTP** | Email notifications | `SMTP_HOST`, `SMTP_PASSWORD` |
-| **Firebase** | Push notifications | `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY` |
-| **DHL / FedEx** | External delivery | `DHL_API_KEY` |
-| **PostgreSQL host** | Production DB (Railway / Supabase / RDS) | `DATABASE_URL` |
-| **Redis host** | Sessions / caching (Upstash / Redis Cloud) | `REDIS_URL` |
-| **Domain + SSL** | Production deployment | — |
-| **Apple Developer** | iOS app (Phase 2) | — |
-| **Google Play** | Android app (Phase 2) | — |
+| Service | Status | Purpose | Env Var(s) |
+|---------|--------|---------|-----------|
+| **Supabase PostgreSQL** | ✅ Provisioned | Production DB | `DATABASE_URL` |
+| **Upstash Redis** | ✅ Provisioned | Sessions / caching | `UPSTASH_REDIS_REST_URL`, `REDIS_URL` |
+| **Google Maps** | ✅ Key obtained | Shop map, geolocation | `VITE_GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_API_KEY` |
+| **Stripe** | ✅ Keys obtained | Payments + webhook | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| **DHL Tracking** | ✅ Key obtained | External delivery tracking | `DHL_API_KEY` |
+| **Twilio** | ⏳ Credentials needed | SMS notifications | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` |
+| **SendGrid / SMTP** | ⏳ Credentials needed | Email notifications | `SMTP_HOST`, `SMTP_PASSWORD` |
+| **Firebase** | ⏳ Credentials needed | Push notifications (Phase 2) | `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY` |
+| **Apple Developer** | ⏳ Phase 2 | iOS app | — |
+| **Google Play** | ⏳ Phase 2 | Android app | — |
+
+### Stripe Webhook Configuration
+
+Register this URL in your [Stripe Dashboard → Webhooks](https://dashboard.stripe.com/webhooks):
+
+```
+https://www.portearchive.com/api/v1/payments/webhook
+```
+
+**Subscribed events (current):**
+- `payment_intent.succeeded`
 
 ---
 
@@ -101,18 +116,19 @@ These areas exist as stubs or are not yet production-ready:
 
 ### 1. Clone and install
 ```bash
-git clone https://github.com/your-org/fixie.git
-cd fixie
+git clone https://github.com/aiparallel0/Fixie.git
+cd Fixie
 npm install
 ```
 
 ### 2. Configure environment
 ```bash
 cp .env.example .env
-# Edit .env with your values
+# Edit .env — fill in DATABASE_URL (Supabase), REDIS_URL (Upstash),
+# STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, and GOOGLE_MAPS_API_KEY
 ```
 
-### 3. Start infrastructure
+### 3. Start infrastructure (local dev only — uses local postgres + redis)
 ```bash
 docker-compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis -d
 ```
@@ -127,6 +143,10 @@ npm run dev:web
 
 ### 5. API Documentation
 Visit [http://localhost:3001/api/docs](http://localhost:3001/api/docs) for Swagger UI.
+
+### 6. Frontend (dev)
+Visit [http://localhost:3000/fixie](http://localhost:3000/fixie)
+(The app is mounted at `/fixie` to match the production URL `portearchive.com/fixie`)
 
 ---
 
@@ -153,9 +173,10 @@ Fixie/
 │   │       ├── reviews/        # Ratings & reviews
 │   │       ├── notifications/  # Email/SMS providers
 │   │       ├── admin/          # Admin operations
-│   │       ├── delivery/       # Delivery providers
+│   │       ├── delivery/       # Delivery providers (DHL)
+│   │       ├── payments/       # Stripe webhook handler
 │   │       └── common/         # Shared utilities
-│   └── web/                    # React + Vite frontend (port 3000)
+│   └── web/                    # React + Vite frontend (/fixie)
 │       └── src/
 │           ├── components/     # Reusable UI components
 │           ├── pages/          # Route-level pages

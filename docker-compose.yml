@@ -1,6 +1,18 @@
 version: '3.9'
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Fixie — Docker Compose
+#
+# Production database: Supabase (db.uutxviwyqnjuaosoqscl.supabase.co)
+# Production Redis:    Upstash   (stable-amoeba-78815.upstash.io)
+#
+# The local `postgres` and `redis` services below are for DEVELOPMENT only.
+# Set DATABASE_URL and REDIS_URL / UPSTASH_REDIS_REST_URL in your .env to
+# point to the hosted services in production.
+# ─────────────────────────────────────────────────────────────────────────────
+
 services:
+  # ── Local dev database (skip in production — use Supabase DATABASE_URL) ──
   postgres:
     image: postgres:15-alpine
     environment:
@@ -17,6 +29,7 @@ services:
       timeout: 5s
       retries: 5
 
+  # ── Local dev Redis (skip in production — use Upstash REDIS_URL) ──────────
   redis:
     image: redis:7-alpine
     ports:
@@ -35,15 +48,13 @@ services:
       dockerfile: Dockerfile
     ports:
       - '3001:3001'
+    env_file:
+      - .env
     environment:
-      DATABASE_HOST: postgres
-      DATABASE_PORT: 5432
-      DATABASE_NAME: fixie
-      DATABASE_USER: fixie
-      DATABASE_PASSWORD: fixie
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
       NODE_ENV: production
+      # Override these to use local dev services when running docker-compose locally:
+      # DATABASE_URL: postgresql://fixie:fixie@postgres:5432/fixie
+      # REDIS_URL: redis://redis:6379
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,8 +67,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - '3000:3000'
-    environment:
-      VITE_API_BASE_URL: http://localhost:3001
+    env_file:
+      - .env
     depends_on:
       - api
 

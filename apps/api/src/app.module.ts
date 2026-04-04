@@ -13,6 +13,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AdminModule } from './admin/admin.module';
 import { DeliveryModule } from './delivery/delivery.module';
 import { CommonModule } from './common/common.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -22,17 +23,31 @@ import { CommonModule } from './common/common.module';
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get('DATABASE_HOST', 'localhost'),
-        port: config.get<number>('DATABASE_PORT', 5432),
-        username: config.get('DATABASE_USER', 'fixie'),
-        password: config.get('DATABASE_PASSWORD', 'fixie'),
-        database: config.get('DATABASE_NAME', 'fixie'),
-        autoLoadEntities: true,
-        synchronize: config.get('NODE_ENV') !== 'production',
-        logging: config.get('NODE_ENV') === 'development',
-      }),
+      useFactory: (config: ConfigService) => {
+        // Prefer a full DATABASE_URL (e.g. Supabase connection string) when set.
+        const url = config.get<string>('DATABASE_URL');
+        if (url) {
+          return {
+            type: 'postgres',
+            url,
+            ssl: { rejectUnauthorized: false },
+            autoLoadEntities: true,
+            synchronize: config.get('NODE_ENV') !== 'production',
+            logging: config.get('NODE_ENV') === 'development',
+          };
+        }
+        return {
+          type: 'postgres',
+          host: config.get('DATABASE_HOST', 'localhost'),
+          port: config.get<number>('DATABASE_PORT', 5432),
+          username: config.get('DATABASE_USER', 'fixie'),
+          password: config.get('DATABASE_PASSWORD', 'fixie'),
+          database: config.get('DATABASE_NAME', 'fixie'),
+          autoLoadEntities: true,
+          synchronize: config.get('NODE_ENV') !== 'production',
+          logging: config.get('NODE_ENV') === 'development',
+        };
+      },
       inject: [ConfigService],
     }),
     AuthModule,
@@ -47,6 +62,7 @@ import { CommonModule } from './common/common.module';
     AdminModule,
     DeliveryModule,
     CommonModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}

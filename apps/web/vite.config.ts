@@ -11,6 +11,7 @@ export default defineConfig({
   base: BASE_PATH,
   resolve: {
     alias: {
+      '@fixie/shared/types': path.resolve(__dirname, '../../packages/shared/src/types'),
       '@fixie/shared': path.resolve(__dirname, '../../packages/shared/src'),
     },
   },

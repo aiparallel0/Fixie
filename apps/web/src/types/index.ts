@@ -1,5 +1,10 @@
-// Re-export all shared types for use in the web app
-export * from '@fixie/shared';
+// Re-export all shared types — explicit paths so Rollup can resolve enums
+export * from '@fixie/shared/types/user.types';
+export * from '@fixie/shared/types/device.types';
+export * from '@fixie/shared/types/repair.types';
+export * from '@fixie/shared/types/shop.types';
+export * from '@fixie/shared/types/fixer.types';
+export * from '@fixie/shared/types/review.types';
 
 // Frontend-specific augmented types
 export interface ApiError {

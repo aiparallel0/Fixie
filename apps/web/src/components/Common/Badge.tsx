@@ -25,5 +25,5 @@ export function StatusBadge({ status }: { status: string }) {
     PENDING: 'warning', MATCHED: 'info', IN_PROGRESS: 'info',
     COMPLETED: 'success', CANCELLED: 'error',
   };
-  return <Badge variant={map[status] || 'default'}>{status.replace('_', ' ')}</Badge>;
+  return <Badge variant={map[status] || 'default'}>{status.replace(/_/g, ' ')}</Badge>;
 }

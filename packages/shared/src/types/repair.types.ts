@@ -1,3 +1,5 @@
+import { DeviceCondition } from './device.types';
+
 export enum RepairStatus {
   PENDING = 'PENDING',
   MATCHED = 'MATCHED',
@@ -17,7 +19,7 @@ export interface RepairRequest {
   customerId: string;
   deviceModelId?: string;
   customDeviceName?: string;
-  condition: import('./device.types').DeviceCondition;
+  condition: DeviceCondition;
   issueDescription: string;
   photos: string[];
   status: RepairStatus;

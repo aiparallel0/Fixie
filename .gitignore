@@ -1,0 +1,99 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+build/
+**/dist/
+**/build/
+.next/
+out/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.production
+# Keep the example file
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Testing / Coverage
+coverage/
+**/coverage/
+.nyc_output/
+*.lcov
+
+# IDE / Editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# TypeScript
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+**/cache/
+
+# Package manager lock files (keep one)
+# yarn.lock
+# pnpm-lock.yaml
+
+# Docker
+.dockerignore
+
+# Uploads / user generated content
+uploads/
+public/uploads/
+
+# Database
+*.sqlite
+*.sqlite3
+*.db
+
+# Certificates / Secrets
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+
+# NestJS specific
+apps/api/src/**/*.js
+apps/api/src/**/*.d.ts
+
+# Vite / React build
+apps/web/dist/
+
+# Shared package build
+packages/shared/dist/

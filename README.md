@@ -39,11 +39,11 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 | **RepairRequests** | Core entity: PENDING → MATCHED → IN_PROGRESS → COMPLETED |
 | **Matching** | Haversine distance + rating + specialty weighted algorithm |
 | **Reviews** | Ratings for shops and fixers, auto-aggregate to entity rating |
-| **Notifications** | Email (nodemailer) + SMS (Twilio stub) via provider pattern |
+| **Notifications** | Email via Resend + push via Firebase FCM |
 | **Admin** | Approve/reject shops & fixers, platform stats |
 | **Delivery** | Internal + DHL external provider pattern |
 | **Payments** | Stripe webhook receiver (`payment_intent.succeeded`) |
-| **Common** | Response interceptor, HTTP exception filter, pagination |
+| **Common** | Response interceptor, HTTP exception filter, pagination, rate limiter |
 
 ## Goals
 
@@ -52,10 +52,11 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 - Admin dashboard for approvals
 - JWT authentication with refresh tokens
 - Stripe payment intent flow (webhook handler live)
+- Email via Resend, push notifications via Firebase FCM
+- Global rate limiting (100 req / 60 s per IP)
 
 **Phase 2 — Mobile Apps**
 - React Native apps for iOS and Android
-- Push notifications via Firebase
 - Real-time repair tracking via WebSocket
 
 ---
@@ -64,19 +65,16 @@ Fixie is a full-stack platform connecting gadget owners (phones, tablets, laptop
 
 These areas exist as stubs or are not yet production-ready:
 
-- **Payment UI** — Stripe webhook handler is live (`payment_intent.succeeded`) but no frontend payment form or PaymentIntent creation endpoint yet
+- **Payment UI** — Stripe webhook handler is live (`payment_intent.succeeded`) but no frontend payment form or `PaymentIntent` creation endpoint yet
 - **Real-time updates** — No WebSocket/SSE; status changes require page refresh
-- **DHL integration** — DHL API key is configured; full shipment-creation flow is still a stub (tracking endpoint wired, order creation returns dummy data)
-- **Map/geolocation UI** — `ShopMap` component falls back gracefully; Google Maps API key needs referrer restrictions set in Google Cloud Console
-- **Push notifications** — Firebase provider not implemented; SMS is a Twilio stub
-- **Background jobs** — No Bull/BullMQ queue for async tasks (auto-matching, emails)
+- **DHL integration** — DHL API key is configured; order creation still returns dummy data (tracking endpoint wired)
+- **Map/geolocation UI** — `ShopMap` component falls back gracefully; Google Maps API key needs HTTP-referrer restrictions set in Google Cloud Console
+- **Firebase FCM tokens** — Push notifications require the client app to request and store an FCM device token per user; no token-storage flow implemented yet
+- **Background jobs** — No Bull/BullMQ queue for async tasks (auto-matching, email queuing)
 - **Database migrations** — Using `synchronize: true` (dev only); production needs TypeORM migrations run against Supabase
-- **Rate limiting** — No throttling or DDoS protection (needs `@nestjs/throttler`)
 - **End-to-end encryption** — Sensitive data (photos, descriptions) not encrypted at rest
 - **GDPR tooling** — No data export, deletion, or consent management
 - **File uploads** — Photo URLs are plain strings; no S3/Cloudinary integration
-- **Email templates** — Nodemailer sends plain text; no HTML templates
-- **Stripe secret key** — Must be set in `.env`; only the publishable key is safe to expose in the frontend
 
 ---
 
@@ -89,9 +87,8 @@ These areas exist as stubs or are not yet production-ready:
 | **Google Maps** | ✅ Key obtained | Shop map, geolocation | `VITE_GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_API_KEY` |
 | **Stripe** | ✅ Keys obtained | Payments + webhook | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | **DHL Tracking** | ✅ Key obtained | External delivery tracking | `DHL_API_KEY` |
-| **Twilio** | ⏳ Credentials needed | SMS notifications | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` |
-| **SendGrid / SMTP** | ⏳ Credentials needed | Email notifications | `SMTP_HOST`, `SMTP_PASSWORD` |
-| **Firebase** | ⏳ Credentials needed | Push notifications (Phase 2) | `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY` |
+| **Resend** | ✅ Active (replaces SendGrid) | Transactional email | `RESEND_API_KEY` |
+| **Firebase FCM** | ✅ Project provisioned (replaces Twilio) | Push notifications | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` |
 | **Apple Developer** | ⏳ Phase 2 | iOS app | — |
 | **Google Play** | ⏳ Phase 2 | Android app | — |
 
@@ -105,6 +102,16 @@ https://www.portearchive.com/api/v1/payments/webhook
 
 **Subscribed events (current):**
 - `payment_intent.succeeded`
+
+### Resend Domain Verification
+
+Add `portearchive.com` as a verified sender domain in the [Resend Dashboard](https://resend.com/domains) to avoid emails landing in spam.
+
+### Firebase FCM Setup
+
+1. In [Firebase Console](https://console.firebase.google.com) → Project `my-project-b68c8` → Project Settings → Service Accounts → **Generate new private key**.
+2. Copy `project_id`, `client_email`, and `private_key` into `.env`.
+3. Client apps must call `getToken()` from `firebase/messaging` and send the FCM token to the API for storage (token-storage flow TBD in Phase 2).
 
 ---
 
@@ -124,11 +131,11 @@ npm install
 ### 2. Configure environment
 ```bash
 cp .env.example .env
-# Edit .env — fill in DATABASE_URL (Supabase), REDIS_URL (Upstash),
-# STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, and GOOGLE_MAPS_API_KEY
+# Fill in: DATABASE_URL (Supabase password), RESEND_API_KEY,
+# FIREBASE_* credentials, STRIPE_SECRET_KEY, GOOGLE_MAPS_API_KEY
 ```
 
-### 3. Start infrastructure (local dev only — uses local postgres + redis)
+### 3. Start infrastructure (local dev only)
 ```bash
 docker-compose -f docker-compose.yml -f docker-compose.dev.yml up postgres redis -d
 ```
@@ -171,7 +178,7 @@ Fixie/
 │   │       ├── repair-requests/# Core repair workflow
 │   │       ├── matching/       # Matching algorithm
 │   │       ├── reviews/        # Ratings & reviews
-│   │       ├── notifications/  # Email/SMS providers
+│   │       ├── notifications/  # Resend email + Firebase FCM push
 │   │       ├── admin/          # Admin operations
 │   │       ├── delivery/       # Delivery providers (DHL)
 │   │       ├── payments/       # Stripe webhook handler

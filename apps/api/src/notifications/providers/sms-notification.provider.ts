@@ -1,26 +1,77 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as admin from 'firebase-admin';
 import { INotificationProvider, NotificationPayload } from '../interfaces/notification-provider.interface';
 
+/**
+ * Push notification provider via Firebase Cloud Messaging (FCM).
+ * Replaces the previous Twilio SMS stub.
+ *
+ * `payload.to` must be a valid FCM device registration token.
+ * `payload.data` may carry arbitrary key/value pairs sent as FCM data payload.
+ *
+ * Required env vars:
+ *   FIREBASE_PROJECT_ID       — e.g. my-project-b68c8
+ *   FIREBASE_CLIENT_EMAIL     — service account email
+ *   FIREBASE_PRIVATE_KEY      — service account private key (-----BEGIN ... -----)
+ */
 @Injectable()
-export class SmsNotificationProvider implements INotificationProvider {
+export class SmsNotificationProvider implements INotificationProvider, OnModuleInit {
   private readonly logger = new Logger(SmsNotificationProvider.name);
+  private initialized = false;
 
   constructor(private readonly config: ConfigService) {}
 
-  async send(payload: NotificationPayload): Promise<void> {
-    // Twilio integration stub - requires twilio credentials
-    const accountSid = this.config.get('TWILIO_ACCOUNT_SID');
-    const authToken = this.config.get('TWILIO_AUTH_TOKEN');
-    const from = this.config.get('TWILIO_PHONE_NUMBER');
+  onModuleInit(): void {
+    const projectId = this.config.get<string>('FIREBASE_PROJECT_ID');
+    const clientEmail = this.config.get<string>('FIREBASE_CLIENT_EMAIL');
+    const privateKey = this.config.get<string>('FIREBASE_PRIVATE_KEY');
 
-    if (!accountSid || !authToken) {
-      this.logger.warn('Twilio credentials not configured, SMS not sent');
+    if (!projectId || !clientEmail || !privateKey) {
+      this.logger.warn('Firebase credentials not fully configured — push notifications disabled');
       return;
     }
 
-    this.logger.log(`SMS stub: to=${payload.to}, body=${payload.body.substring(0, 50)}`);
-    // const client = require('twilio')(accountSid, authToken);
-    // await client.messages.create({ body: payload.body, from, to: payload.to });
+    // Avoid re-initializing if another module has already done so.
+    if (!admin.apps.length) {
+      admin.initializeApp({
+        credential: admin.credential.cert({
+          projectId,
+          clientEmail,
+          privateKey: privateKey.replace(/\\n/g, '\n'),
+        }),
+      });
+    }
+
+    this.initialized = true;
+    this.logger.log(`Firebase Admin SDK initialized (project: ${projectId})`);
+  }
+
+  async send(payload: NotificationPayload): Promise<void> {
+    if (!this.initialized) {
+      this.logger.warn('Firebase not initialized — push notification not sent');
+      return;
+    }
+
+    try {
+      const message: admin.messaging.Message = {
+        token: payload.to,
+        notification: {
+          title: payload.subject || 'Fixie',
+          body: payload.body,
+        },
+        data: payload.data
+          ? Object.fromEntries(
+              Object.entries(payload.data).map(([k, v]) => [k, String(v)]),
+            )
+          : undefined,
+      };
+
+      const messageId = await admin.messaging().send(message);
+      this.logger.log(`FCM push sent — messageId=${messageId}`);
+    } catch (err: any) {
+      this.logger.error(`Failed to send FCM push to ${payload.to}: ${err.message}`);
+    }
   }
 }
+

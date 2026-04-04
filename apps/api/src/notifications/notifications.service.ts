@@ -9,7 +9,7 @@ export class NotificationsService {
 
   constructor(
     private readonly emailProvider: EmailNotificationProvider,
-    private readonly smsProvider: SmsNotificationProvider,
+    private readonly pushProvider: SmsNotificationProvider,
   ) {}
 
   async send(dto: SendNotificationDto): Promise<void> {
@@ -17,7 +17,8 @@ export class NotificationsService {
       case NotificationChannel.EMAIL:
         return this.emailProvider.send({ to: dto.to, subject: dto.subject, body: dto.body });
       case NotificationChannel.SMS:
-        return this.smsProvider.send({ to: dto.to, body: dto.body });
+      case NotificationChannel.PUSH:
+        return this.pushProvider.send({ to: dto.to, subject: dto.subject, body: dto.body });
       default:
         this.logger.warn(`Unsupported notification channel: ${dto.channel}`);
     }

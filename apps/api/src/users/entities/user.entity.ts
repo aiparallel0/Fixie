@@ -43,6 +43,9 @@ export class User {
   @Column({ nullable: true, select: false })
   refreshToken: string;
 
+  @Column({ nullable: true })
+  fcmToken: string;
+
   @CreateDateColumn()
   createdAt: Date;
 

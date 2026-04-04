@@ -5,8 +5,10 @@ import Stripe from 'stripe';
 /**
  * PaymentsService wraps the Stripe SDK.
  *
- * Current supported webhook events:
- *   - payment_intent.succeeded  (holder event — extend as payment flows are wired up)
+ * Supports:
+ *   - Creating PaymentIntents for repair request checkout
+ *   - Verifying webhook signatures
+ *   - Handling webhook events (payment_intent.succeeded)
  *
  * Webhook endpoint registered in Stripe dashboard:
  *   https://www.portearchive.com/api/v1/payments/webhook
@@ -20,6 +22,39 @@ export class PaymentsService {
     const secretKey = this.config.get<string>('STRIPE_SECRET_KEY', '');
     this.stripe = new Stripe(secretKey, { apiVersion: '2023-10-16' });
   }
+
+  // ─── Payment Intent creation ─────────────────────────────────────────────
+
+  /**
+   * Create a Stripe PaymentIntent and return client_secret for the frontend.
+   *
+   * @param amount   Amount in the smallest currency unit (e.g. cents for USD).
+   * @param currency ISO currency code (default: 'usd').
+   * @param metadata Arbitrary key/value pairs attached to the intent (repairRequestId, userId).
+   */
+  async createPaymentIntent(
+    amount: number,
+    currency: string = 'usd',
+    metadata: Record<string, string> = {},
+  ): Promise<{ clientSecret: string; paymentIntentId: string }> {
+    const intent = await this.stripe.paymentIntents.create({
+      amount,
+      currency,
+      metadata,
+      automatic_payment_methods: { enabled: true },
+    });
+
+    this.logger.log(
+      `PaymentIntent created — id=${intent.id} amount=${amount} currency=${currency}`,
+    );
+
+    return {
+      clientSecret: intent.client_secret,
+      paymentIntentId: intent.id,
+    };
+  }
+
+  // ─── Webhook verification ────────────────────────────────────────────────
 
   /**
    * Verify the Stripe webhook signature and return the parsed event.

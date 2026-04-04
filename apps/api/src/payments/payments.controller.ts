@@ -7,16 +7,21 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  Body,
+  UseGuards,
+  Request,
   Logger,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
-import { Request } from 'express';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Request as ExpressRequest } from 'express';
 import { PaymentsService } from './payments.service';
+import { CreatePaymentIntentDto } from './dto/create-payment-intent.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 /**
- * PaymentsController exposes the Stripe webhook endpoint.
+ * PaymentsController exposes the Stripe webhook endpoint and payment intent creation.
  *
- * IMPORTANT: This route must receive the **raw** (unparsed) request body so
+ * IMPORTANT: The webhook route must receive the **raw** (unparsed) request body so
  * that Stripe's signature verification can work correctly.  The raw body is
  * enabled in main.ts via `app.use(express.raw({ ... }))` on this path.
  *
@@ -30,6 +35,22 @@ export class PaymentsController {
 
   constructor(private readonly paymentsService: PaymentsService) {}
 
+  @Post('create-intent')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a Stripe PaymentIntent for a repair request' })
+  @ApiResponse({ status: 201, description: 'PaymentIntent created' })
+  async createPaymentIntent(
+    @Request() req,
+    @Body() dto: CreatePaymentIntentDto,
+  ) {
+    return this.paymentsService.createPaymentIntent(
+      dto.amount,
+      dto.currency,
+      { repairRequestId: dto.repairRequestId, userId: req.user.id },
+    );
+  }
+
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Stripe webhook receiver' })
@@ -37,7 +58,7 @@ export class PaymentsController {
   @ApiResponse({ status: 400, description: 'Invalid signature' })
   async handleWebhook(
     @Headers('stripe-signature') signature: string,
-    @Req() req: RawBodyRequest<Request>,
+    @Req() req: RawBodyRequest<ExpressRequest>,
   ): Promise<{ received: boolean }> {
     if (!signature) {
       throw new BadRequestException('Missing stripe-signature header');

@@ -60,4 +60,44 @@ export class UsersService implements IUsersService {
     if (!user?.refreshToken) return false;
     return bcrypt.compare(token, user.refreshToken);
   }
+
+  // ─── FCM token ──────────────────────────────────────────────────────────────
+
+  async updateFcmToken(id: string, fcmToken: string): Promise<void> {
+    await this.findById(id);
+    await this.usersRepository.update(id, { fcmToken });
+  }
+
+  // ─── GDPR ───────────────────────────────────────────────────────────────────
+
+  async exportUserData(id: string): Promise<Record<string, any>> {
+    const user = await this.findById(id);
+    return {
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      phone: user.phone,
+      role: user.role,
+      avatarUrl: user.avatarUrl,
+      isEmailVerified: user.isEmailVerified,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+  }
+
+  async anonymiseAndDeactivate(id: string): Promise<void> {
+    await this.findById(id);
+    const anonymised = {
+      email: `deleted-${id}@anonymised.fixie`,
+      firstName: 'Deleted',
+      lastName: 'User',
+      phone: null,
+      avatarUrl: null,
+      isActive: false,
+      fcmToken: null,
+      refreshToken: null,
+    };
+    await this.usersRepository.update(id, anonymised);
+  }
 }
